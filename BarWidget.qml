@@ -114,6 +114,10 @@ BarWidget {
       : root.tooltipLabel
     horizontalMargin: 8
     verticalPadding: 6
+    // The rename field draws the same label on top of the bar. Leave the
+    // slot in place, and hide this copy so the name is not painted twice.
+    labelVisible: !root.editing
+    keepSpace: root.editing
     fixedWidth: root.vertical ? root.barSize : -1
     fixedHeight: root.vertical ? Style.bar.iconSlot : root.barSize
     onPressed: function(mouseButton) {

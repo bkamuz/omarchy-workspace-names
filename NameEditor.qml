@@ -15,7 +15,11 @@ PanelWindow {
   property bool open: false
   property string draft: ""
   property color foreground: bar ? bar.barForeground : Commons.Color.foreground
-  property color background: bar ? bar.background : Commons.Color.background
+  // The bar can be transparent, so its background token may be a dark fill
+  // while the visible text follows the wallpaper. Tint with the text color
+  // instead, so the field stays readable on both light and dark bars.
+  readonly property color fieldFill: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.12)
+  readonly property color fieldSelection: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.28)
   property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   signal committed(string name)
@@ -73,7 +77,11 @@ PanelWindow {
     : (typeof bar.barSizeFor === "function" && screen ? bar.barSizeFor(screen.name) : bar.barSize)
   readonly property string barPos: bar ? bar.position : "top"
 
-  readonly property real fieldWidth: Math.max(anchorItem ? anchorItem.width : 0, Style.space(120))
+  readonly property real fieldWidth: Math.max(
+    anchorItem ? anchorItem.width : 0,
+    Math.ceil(field.contentWidth) + Style.space(16),
+    Style.space(48)
+  )
   readonly property real fieldHeight: barThickness > 0 ? barThickness : (anchorItem ? anchorItem.height : Style.bar.sizeHorizontal)
 
   readonly property point fieldOrigin: {
@@ -119,24 +127,67 @@ PanelWindow {
     y: root.fieldOrigin.y
     width: root.fieldWidth
     height: root.fieldHeight
-    color: root.background
-    opacity: 0.92
+    color: root.fieldFill
 
     MouseArea {
       anchors.fill: parent
       onClicked: field.forceActiveFocus()
     }
 
-    TextInput {
-      id: field
-      anchors.fill: parent
-      anchors.leftMargin: Style.space(6)
-      anchors.rightMargin: Style.space(6)
-      verticalAlignment: TextInput.AlignVCenter
+    FontMetrics {
+      id: fieldMetrics
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.body
+    }
+
+    // TextInput paints selected glyphs a second time, shifted, at this
+    // display scale. The label is drawn by Text; the input keeps the keys
+    // and the selection, and stays invisible.
+    Rectangle {
+      visible: field.selectionStart !== field.selectionEnd
+      color: root.fieldSelection
+      x: shown.x
+      y: shown.y
+      width: Math.min(shown.contentWidth, shown.width)
+      height: shown.height
+    }
+
+    Text {
+      id: shown
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.leftMargin: Style.spaceReal(8)
+      anchors.rightMargin: Style.spaceReal(8)
+      // Same figure-height centering as the bar label, so the name stays put.
+      anchors.verticalCenterOffset: (fieldMetrics.descent - fieldMetrics.ascent + fieldMetrics.tightBoundingRect("0").height) / 2
+      text: field.text
+      textFormat: Text.PlainText
       color: root.foreground
       font.family: root.fontFamily
       font.pixelSize: Style.font.body
+      renderType: Text.NativeRendering
+      elide: Text.ElideRight
       clip: true
+    }
+
+    Rectangle {
+      visible: root.open && field.activeFocus && field.selectionStart === field.selectionEnd
+      color: root.foreground
+      width: 1
+      height: Math.max(1, field.cursorRectangle.height)
+      x: field.x + field.cursorRectangle.x
+      y: field.y + field.cursorRectangle.y
+    }
+
+    TextInput {
+      id: field
+      anchors.fill: shown
+      opacity: 0
+      color: root.foreground
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.body
+      renderType: Text.NativeRendering
       selectByMouse: true
       maximumLength: 32
       focus: root.open
